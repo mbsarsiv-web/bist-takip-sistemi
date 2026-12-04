@@ -275,7 +275,6 @@
 
     /* Kayıt listesi: kaydırılan tek alan */
     .gunc-kap { flex: 1; min-height: 0; width: 100%; max-width: 1250px; margin: 0 auto; overflow-y: auto; overflow-x: hidden; position: relative; border: 1px solid var(--panel-border); border-radius: 8px; background: #0b1118; padding: 4px 8px 8px 8px; box-sizing: border-box; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-    .gunc-kap:focus { outline: 2px solid rgba(250,204,21,0.65) !important; outline-offset: -2px !important; }
 
     .gunc-gun { display: flex; align-items: center; gap: 10px; margin: 8px 2px 5px 2px; color: #7DD3FC; font-size: 0.74rem; font-weight: 900; letter-spacing: 0.6px; }
     .gunc-gun::after { content: ""; flex: 1; height: 1px; background: rgba(56,189,248,0.40); }
@@ -283,6 +282,7 @@
 
     .gunc-kayit { position: relative; display: block; background: #111820; border: 1px solid rgba(148,163,184,0.30); border-left: 5px solid #475569; border-radius: 8px; margin-bottom: 5px; padding: 5px 10px; cursor: pointer; outline: none; }
     .gunc-kayit:hover { background: #151f2b; }
+    .gunc-kayit { scroll-margin: 36px 0; }
     .gunc-kayit:focus { outline: 3px solid var(--gold); outline-offset: 1px; background: #172231; }
     .gunc-kayit.s-iyi { border-left-color: var(--green-accent); }
     .gunc-kayit.s-bilgi { border-left-color: var(--blue-accent); }
@@ -549,7 +549,7 @@
 
   <script>
     const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxvISjns0Zle5VYIgTLzkoJa38T7LC20bRAEW9Sm6LZYpcW61PF1pzrcgBAulDV6XNM/exec";
-    const SURUM = "S36-GUNC-SADE";
+    const SURUM = "S37-GUNC-ODAK";
 
     const TV_MU = /Web0S|webOS|NetCast|SmartTV|SMART-TV|Tizen|HbbTV|VIDAA|Viera|BRAVIA|Hisense|AndroidTV|Android TV|CrKey|AFTM|GoogleTV|LG Browser|LGE|Opera TV|OPRTV|Maple|NETTV|WebTV|Large Screen/i.test(navigator.userAgent || "") || (window.location.search.indexOf('tv=1') > -1);
     const DOKUNMATIK = ('ontouchstart' in window) || ((navigator.maxTouchPoints || 0) > 0);
@@ -1567,7 +1567,7 @@
         return;
       }
 
-      html += '<div class="gunc-kap" id="guncKap" tabindex="0">';
+      html += '<div class="gunc-kap" id="guncKap">';
 
       let oncekiGun = null;
       liste.forEach(function(k, i) {
