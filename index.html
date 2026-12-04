@@ -257,6 +257,7 @@
     .gunc-yenile { background-color: #0F766E; border-color: #14B8A6; }
     .gunc-yenile:hover { background-color: #0D9488; }
     .gunc-gez:hover { background-color: #334155; border-color: var(--gold); }
+    .gunc-gez.ikon { padding: 4px 9px; }
 
     #guncContainer { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; position: relative; z-index: 10; padding: 0 0 2px 0; }
 
@@ -275,6 +276,7 @@
 
     /* Kayıt listesi: kaydırılan tek alan */
     .gunc-kap { flex: 1; min-height: 0; width: 100%; max-width: 1250px; margin: 0 auto; overflow-y: auto; overflow-x: hidden; position: relative; border: 1px solid var(--panel-border); border-radius: 8px; background: #0b1118; padding: 4px 8px 8px 8px; box-sizing: border-box; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    .gunc-kap:focus { outline: 2px solid rgba(250,204,21,0.65) !important; outline-offset: -2px !important; }
 
     .gunc-gun { display: flex; align-items: center; gap: 10px; margin: 8px 2px 5px 2px; color: #7DD3FC; font-size: 0.74rem; font-weight: 900; letter-spacing: 0.6px; }
     .gunc-gun::after { content: ""; flex: 1; height: 1px; background: rgba(56,189,248,0.40); }
@@ -282,7 +284,6 @@
 
     .gunc-kayit { position: relative; display: block; background: #111820; border: 1px solid rgba(148,163,184,0.30); border-left: 5px solid #475569; border-radius: 8px; margin-bottom: 5px; padding: 5px 10px; cursor: pointer; outline: none; }
     .gunc-kayit:hover { background: #151f2b; }
-    .gunc-kayit { scroll-margin: 36px 0; }
     .gunc-kayit:focus { outline: 3px solid var(--gold); outline-offset: 1px; background: #172231; }
     .gunc-kayit.s-iyi { border-left-color: var(--green-accent); }
     .gunc-kayit.s-bilgi { border-left-color: var(--blue-accent); }
@@ -518,6 +519,8 @@
       </div>
       <div class="gunc-eylemler">
         <button type="button" class="gunc-gez" onclick="guncTumunuAcKapat()" title="Tüm ayrıntıları aç / kapat"><i class="fa-solid fa-list"></i> AYRINTI</button>
+        <button type="button" class="gunc-gez ikon" onclick="guncGez('yukari')" title="Yukarı"><i class="fa-solid fa-angles-up"></i></button>
+        <button type="button" class="gunc-gez ikon" onclick="guncGez('asagi')" title="Aşağı"><i class="fa-solid fa-angles-down"></i></button>
         <button type="button" class="gunc-yenile" onclick="guncellemeleriYukle(true)" title="Yenile"><i class="fa-solid fa-rotate"></i> YENİLE</button>
       </div>
     </div>
@@ -549,7 +552,7 @@
 
   <script>
     const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxvISjns0Zle5VYIgTLzkoJa38T7LC20bRAEW9Sm6LZYpcW61PF1pzrcgBAulDV6XNM/exec";
-    const SURUM = "S37-GUNC-ODAK";
+    const SURUM = "S35-GUNC-KART";
 
     const TV_MU = /Web0S|webOS|NetCast|SmartTV|SMART-TV|Tizen|HbbTV|VIDAA|Viera|BRAVIA|Hisense|AndroidTV|Android TV|CrKey|AFTM|GoogleTV|LG Browser|LGE|Opera TV|OPRTV|Maple|NETTV|WebTV|Large Screen/i.test(navigator.userAgent || "") || (window.location.search.indexOf('tv=1') > -1);
     const DOKUNMATIK = ('ontouchstart' in window) || ((navigator.maxTouchPoints || 0) > 0);
@@ -699,7 +702,10 @@
         td.classList.add('secili');
       });
 
-      // Kayda tıklayınca (kumandada OK) ayrıntısı açılır / kapanır
+      // Güncellemeler sekmesi: uzaktan kumanda / klavye ile yukarı-aşağı kaydırma
+      document.addEventListener('keydown', guncTusKaydirma, true);
+
+      // Kayda tıklayınca ayrıntısı açılır / kapanır
       document.getElementById('guncContainer').addEventListener('click', function(e) {
         const t = (e.target && e.target.closest) ? e.target.closest('.gunc-kayit') : null;
         if (!t) return;
@@ -1314,6 +1320,7 @@
       guncCiz();
     }
 
+    // ---- TV / klavye ile kaydırma ----
     // Sayfanın kendisi (html/body/ana kap) asla kaymasın; sadece liste kaysın.
     function ekranSabitle() {
       if (aktifSekme === 'aylik') return;
@@ -1329,6 +1336,23 @@
       const kap = document.getElementById('guncKap');
       if (!kap) return;
       try { kap.focus({ preventScroll: true }); } catch (err) { try { kap.focus(); } catch (e2) {} }
+      ekranSabitle();
+    }
+
+    function guncAktifFiltreyeOdaklan() {
+      const b = document.querySelector('#guncPanel .gunc-filtre.aktif') || document.querySelector('#guncPanel .gunc-filtre');
+      if (b) { try { b.focus(); } catch (e) {} }
+      ekranSabitle();
+    }
+
+    // Ekrandaki YUKARI / AŞAĞI düğmeleri (uzaktan kumanda yön tuşu çalışmasa bile işe yarar)
+    function guncGez(yon) {
+      const kap = document.getElementById('guncKap');
+      if (!kap) return;
+      const sayfa = Math.max(120, Math.round(kap.clientHeight * 0.8));
+      if (yon === 'yukari') kap.scrollTop = Math.max(0, kap.scrollTop - sayfa);
+      else if (yon === 'asagi') kap.scrollTop = kap.scrollTop + sayfa;
+      else if (yon === 'ust') kap.scrollTop = 0;
       ekranSabitle();
     }
 
@@ -1353,6 +1377,105 @@
         el.classList.toggle('acik', kapaliVar);
         guncAcik[el.getAttribute('data-key')] = kapaliVar;
       });
+    }
+
+    // Bir kayda odaklanır ve listeyi, o kayıt görünecek şekilde kendimiz kaydırırız
+    function guncKayitaOdaklan(el, yon) {
+      const kap = document.getElementById('guncKap');
+      if (!kap || !el) return;
+      try { el.focus({ preventScroll: true }); } catch (err) { try { el.focus(); } catch (e2) {} }
+      const ust = el.offsetTop, alt = ust + el.offsetHeight, gor = kap.clientHeight;
+      if (yon === 'yukari') {
+        if (ust < kap.scrollTop + 4 || alt > kap.scrollTop + gor - 4) kap.scrollTop = Math.max(0, ust - 34);
+      } else {
+        if (el.offsetHeight > gor - 40) kap.scrollTop = Math.max(0, ust - 34);
+        else if (alt > kap.scrollTop + gor - 4) kap.scrollTop = alt - gor + 8;
+        else if (ust < kap.scrollTop + 4) kap.scrollTop = Math.max(0, ust - 34);
+      }
+      ekranSabitle();
+    }
+
+    function guncIlkGorunenKayit(liste, kap) {
+      for (let i = 0; i < liste.length; i++) {
+        if (liste[i].offsetTop >= kap.scrollTop - 10) return i;
+      }
+      return liste.length - 1;
+    }
+
+    // Yön tuşları: kayıtlar arasında gezer. Aşağı/yukarı kayıt kayıt ilerler, en üstte YUKARI filtre düğmelerine çıkar.
+    function guncTusKaydirma(e) {
+      if (aktifSekme !== 'guncellemeler') return;
+      const kap = document.getElementById('guncKap');
+      if (!kap) return;
+
+      let kod = e.keyCode || e.which || 0;
+      const harita = { ArrowUp: 38, ArrowDown: 40, PageUp: 33, PageDown: 34, Home: 36, End: 35, Enter: 13 };
+      if (e.key && harita[e.key]) kod = harita[e.key];
+
+      const ak = document.activeElement;
+      const filtrede = !!(ak && ak.closest && ak.closest('#guncPanel'));
+      const sekmeDugmesinde = !!(ak && ak.classList && ak.classList.contains('tab-btn'));
+      const kayitta = !!(ak && ak.classList && ak.classList.contains('gunc-kayit'));
+
+      // OK / Enter: kaydın ayrıntısını aç-kapat
+      if ((kod === 13 || kod === 32) && kayitta) {
+        e.preventDefault(); e.stopPropagation();
+        guncKayitAcKapat(ak);
+        return;
+      }
+
+      if (kod !== 38 && kod !== 40 && kod !== 33 && kod !== 34 && kod !== 36 && kod !== 35 && kod !== 427 && kod !== 428) return;
+
+      const liste = Array.prototype.slice.call(kap.querySelectorAll('.gunc-kayit'));
+      if (!liste.length) return;
+
+      // Filtre / düğme satırındayken AŞAĞI: listeye geç. YUKARI: tarayıcı sekmelere götürsün.
+      if (filtrede) {
+        if (kod === 40) { e.preventDefault(); e.stopPropagation(); guncKayitaOdaklan(liste[guncIlkGorunenKayit(liste, kap)], 'asagi'); }
+        return;
+      }
+      if (sekmeDugmesinde) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const adim = Math.max(70, Math.round(kap.clientHeight * 0.22));
+      const idx = kayitta ? liste.indexOf(ak) : -1;
+
+      // AŞAĞI
+      if (kod === 40) {
+        if (idx < 0) { guncKayitaOdaklan(liste[guncIlkGorunenKayit(liste, kap)], 'asagi'); return; }
+        const el = liste[idx];
+        if (el.offsetTop + el.offsetHeight > kap.scrollTop + kap.clientHeight + 2) { kap.scrollTop = kap.scrollTop + adim; ekranSabitle(); return; }
+        if (idx < liste.length - 1) guncKayitaOdaklan(liste[idx + 1], 'asagi');
+        else { kap.scrollTop = kap.scrollHeight; ekranSabitle(); }
+        return;
+      }
+      // YUKARI
+      if (kod === 38) {
+        if (idx < 0) {
+          if (kap.scrollTop <= 1) guncAktifFiltreyeOdaklan();
+          else guncKayitaOdaklan(liste[Math.max(0, guncIlkGorunenKayit(liste, kap) - 1)], 'yukari');
+          return;
+        }
+        const el = liste[idx];
+        if (el.offsetTop < kap.scrollTop - 2) { kap.scrollTop = Math.max(0, kap.scrollTop - adim); ekranSabitle(); return; }
+        if (idx > 0) guncKayitaOdaklan(liste[idx - 1], 'yukari');
+        else { kap.scrollTop = 0; guncAktifFiltreyeOdaklan(); }
+        return;
+      }
+      // Sayfa yukarı / CH+
+      if (kod === 33 || kod === 427) {
+        guncKayitaOdaklan(liste[Math.max(0, (idx < 0 ? guncIlkGorunenKayit(liste, kap) : idx) - 4)], 'yukari');
+        return;
+      }
+      // Sayfa aşağı / CH-
+      if (kod === 34 || kod === 428) {
+        guncKayitaOdaklan(liste[Math.min(liste.length - 1, (idx < 0 ? guncIlkGorunenKayit(liste, kap) : idx) + 4)], 'asagi');
+        return;
+      }
+      if (kod === 36) { guncKayitaOdaklan(liste[0], 'yukari'); kap.scrollTop = 0; return; }
+      if (kod === 35) { guncKayitaOdaklan(liste[liste.length - 1], 'asagi'); return; }
     }
 
     function guncMesaj(mesaj, yukleniyorMu, hataMi) {
@@ -1567,7 +1690,7 @@
         return;
       }
 
-      html += '<div class="gunc-kap" id="guncKap">';
+      html += '<div class="gunc-kap" id="guncKap" tabindex="0">';
 
       let oncekiGun = null;
       liste.forEach(function(k, i) {
@@ -1601,7 +1724,7 @@
       });
 
       html += '</div>';
-      html += '<div class="gunc-alt">' + liste.length + ' kayıt • en yeni üstte • OK: ayrıntı aç/kapat • her dakika yenilenir' +
+      html += '<div class="gunc-alt">' + liste.length + ' kayıt • en yeni üstte • ↑ ↓ gezin • OK: ayrıntı aç/kapat • her dakika yenilenir' +
               '<span class="nk iyi"></span>başarılı<span class="nk uyari"></span>dikkat<span class="nk notr"></span>iş yoktu<span class="nk kotu"></span>hata</div>';
 
       c.innerHTML = html;
