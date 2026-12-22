@@ -91,9 +91,8 @@ BAKIM_RAPOR_TARIH_MAKS = 4           # Her hisse / kur sütunu için gösterilec
 BIST_YOKLAMA_HISSELERI = ["THYAO", "GARAN", "AKBNK", "ASELS", "EREGL", "BIMAS", "KCHOL", "SISE", "TUPRS", "ISCTR"]
 BIST_YOKLAMA_ESIK_ORANI = 0.7        # Yoklama hisselerinin en az bu oranında yeni gün verisi varsa "yayınlandı" sayılır
 
-# İş Yatırım bağlantı devre kesici ve Yahoo Finance BIST yedek ayarları
+# İş Yatırım bağlantı devre kesici ayarları
 ISYATIRIM_DEVRE_ESIK = 12            # Ardışık bu kadar ağ hatası olursa İş Yatırım denemesi durdurulur
-YFINANCE_BIST_PARCA = 50             # Yahoo Finance üzerinden tek seferde çekilecek .IS hisse adedi
 
 # Seçilen yöntem uygulanamadığında (örn. SERMAYE verisi yok) İş Yatırım serisine dönülen hisseler
 _YONTEM_GERI_DONUS = []
@@ -272,75 +271,6 @@ def isyatirim_erisilebilir_mi(bas_str, bit_str):
         print("[!] İş Yatırım erişilemiyor (hızlı ön yoklama başarısız).", flush=True)
     return erisilebilir
 
-def get_bist_yfinance_fallback(stocks, bas_tarih, bit_tarih):
-    """İş Yatırım erişilemediğinde BIST günlük kapanışlarını Yahoo Finance (.IS) üzerinden çeker."""
-    if not stocks or bas_tarih > bit_tarih:
-        return pd.DataFrame()
-    yf_start = bas_tarih.strftime("%Y-%m-%d")
-    yf_end = (bit_tarih + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
-    sonuc_sutunlari = {}
-    toplam = len(stocks)
-    print(f"[YEDEK] Yahoo Finance (.IS) üzerinden {toplam} BIST hissesi çekiliyor ({yf_start} -> {bit_tarih})...", flush=True)
-
-    for i in range(0, toplam, YFINANCE_BIST_PARCA):
-        parca = stocks[i:i + YFINANCE_BIST_PARCA]
-        semboller = [f"{s}.IS" for s in parca]
-        df = None
-        for deneme in range(2):
-            try:
-                df = yf.download(
-                    semboller,
-                    start=yf_start,
-                    end=yf_end,
-                    group_by='ticker',
-                    progress=False,
-                    auto_adjust=False,
-                    threads=True,
-                )
-                if df is not None and not df.empty:
-                    break
-            except Exception as e:
-                print(f"[!] Yahoo Finance BIST parça hatası ({i + 1}-{i + len(parca)}, deneme {deneme + 1}): {e}", flush=True)
-                time.sleep(2)
-        if df is None or df.empty:
-            continue
-
-        for s in parca:
-            sym = f"{s}.IS"
-            seri = None
-            try:
-                if isinstance(df.columns, pd.MultiIndex):
-                    if sym in df.columns.get_level_values(0):
-                        alt = df[sym]
-                        if 'Close' in alt.columns:
-                            seri = alt['Close']
-                    elif 'Close' in df.columns.get_level_values(0) and sym in df['Close'].columns:
-                        seri = df['Close'][sym]
-                elif len(parca) == 1 and 'Close' in df.columns:
-                    seri = df['Close']
-            except Exception:
-                seri = None
-
-            if seri is None:
-                continue
-            if isinstance(seri, pd.DataFrame):
-                seri = seri.iloc[:, 0]
-            seri = pd.to_numeric(seri, errors='coerce').dropna()
-            seri = seri[seri > 0]
-            if seri.empty:
-                continue
-            seri.index = pd.to_datetime(seri.index).tz_localize(None).normalize()
-            seri = seri[(seri.index.date >= bas_tarih) & (seri.index.date <= bit_tarih) & (seri.index.weekday < 5)]
-            seri = seri[~seri.index.duplicated(keep='last')]
-            if not seri.empty:
-                sonuc_sutunlari[s] = seri
-
-    if not sonuc_sutunlari:
-        return pd.DataFrame()
-    pivot = pd.DataFrame(sonuc_sutunlari).sort_index()
-    print(f"[YEDEK] Yahoo Finance'tan {len(sonuc_sutunlari)}/{toplam} hisse ve {len(pivot)} gün verisi alındı.", flush=True)
-    return pivot
-
 def fetch_symbol_series(symbol, start_date, end_date, fallback_symbols=None, label="", max_deneme=5):
     denenecekler = [symbol] + (fallback_symbols or [])
     for sym in denenecekler:
@@ -503,7 +433,7 @@ def _guncelleme_calistir():
     def veri_yok():
         if isy_hata:
             sonuc['durum'] = 'HATA'
-            sonuc['ayrinti'] = f"İş Yatırım ve yedek kaynaktan veri alınamadı ({_HATA_SAYACI['isyatirim']} istek başarısız)"
+            sonuc['ayrinti'] = f"İş Yatırım yanıt vermedi ({_HATA_SAYACI['isyatirim']} istek alınamadı)"
         elif hafta_sonu:
             sonuc['durum'] = 'YENİ VERİ YOK'
             sonuc['ayrinti'] = " | ".join(["Hafta sonu: yeni işlem günü yok"] + notlar)
@@ -622,7 +552,6 @@ def _guncelleme_calistir():
             hafta_sonu = True
 
         stocks = [h for h in headers if h not in (['Tarih'] + YFINANCE_SUTUNLAR) and h]
-        bist_kaynak = "İş Yatırım"
         if islem_gunu_var and stocks:
             if isyatirim_erisilebilir_mi(start_fetch, end_fetch):
                 cb = _DevreKesici(esik=ISYATIRIM_DEVRE_ESIK)
@@ -632,32 +561,16 @@ def _guncelleme_calistir():
                     for future in concurrent.futures.as_completed(futures):
                         df = future.result()
                         if not df.empty: all_data.append(df)
+                if not all_data and (cb.acik_mi() or _HATA_SAYACI['isyatirim'] >= max(1, len(stocks) // 2)):
+                    isy_hata = True
                 if all_data:
                     master_df = pd.concat(all_data, ignore_index=True)
                     bist_pivot = master_df.pivot_table(index='Tarih', columns='Hisse', values='Kapanis', aggfunc='first')
                     bist_pivot.index = pd.to_datetime(bist_pivot.index).tz_localize(None).normalize()
                     if not cb.acik_mi():
                         bist_pivot = coklu_tur_bist_onarimi(bist_pivot, max_tur=2, cb=cb)
-                if bist_pivot.empty and cb.acik_mi():
-                    bist_pivot = get_bist_yfinance_fallback(stocks, start_fetch_dt, bist_hedef_gun)
-                    if not bist_pivot.empty:
-                        bist_kaynak = "Yahoo Finance (.IS)"
-                        notlar.append("İş Yatırım kesildi → Yahoo Finance (.IS) yedeği kullanıldı")
-                    else:
-                        isy_hata = True
-                elif not bist_pivot.empty and cb.acik_mi():
-                    # Kısmi İş Yatırım verisi + kalan eksikler için Yahoo Finance tamamlaması
-                    yf_yedek = get_bist_yfinance_fallback(stocks, start_fetch_dt, bist_hedef_gun)
-                    if not yf_yedek.empty:
-                        bist_pivot = bist_pivot.combine_first(yf_yedek)
-                        notlar.append("İş Yatırım yarıda kesildi → eksikler Yahoo Finance (.IS) ile tamamlandı")
             else:
-                bist_pivot = get_bist_yfinance_fallback(stocks, start_fetch_dt, bist_hedef_gun)
-                if not bist_pivot.empty:
-                    bist_kaynak = "Yahoo Finance (.IS)"
-                    notlar.append("İş Yatırım erişilemedi → Yahoo Finance (.IS) yedeği kullanıldı")
-                else:
-                    isy_hata = True
+                isy_hata = True
 
         yf_bas = min(en_geri_kalan_tarih, last_date - datetime.timedelta(days=1)) if yenileme_tam else (en_geri_kalan_tarih + datetime.timedelta(days=1))
         yf_start = yf_bas.strftime("%Y-%m-%d")
@@ -748,44 +661,31 @@ def guncelleme_motoru():
 # ======================================================================
 # HIZLI KONTROL (YOKLAMA) MOTORU
 # Kullanım: python main.py kontrol
-# Yeni günün kapanış verisi İş Yatırım'da (veya yedek olarak Yahoo Finance'ta) yayınlandıysa
-# normal 'guncelle' motorunu çalıştırır.
+# Yeni günün kapanış verisi İş Yatırım'da yayınlandıysa normal 'guncelle' motorunu çalıştırır.
+# Yayınlanmadıysa (ya da tabloda o günün satırı zaten varsa) hiçbir şey yazmadan çıkar ve kayıt da bırakmaz.
+# Bu sayede gece boyunca sık aralıklarla çalıştırılabilir; veri yayınlanır yayınlanmaz tabloya girer.
 # ======================================================================
 
 def yeni_bist_verisi_var_mi(son_tarih, hedef_gun, esik_orani=BIST_YOKLAMA_ESIK_ORANI):
-    """Yoklama hisselerinin yeterli bölümünde, tablodaki son tarihten SONRAKİ bir güne ait geçerli kapanış var mı?
-    Dönüş: (veri_var_mi, baglanti_hatasi_var_mi)"""
+    """Yoklama hisselerinin yeterli bölümünde, tablodaki son tarihten SONRAKİ bir güne ait geçerli kapanış var mı?"""
     bas_dt = son_tarih + datetime.timedelta(days=1)
     if bas_dt > hedef_gun:
-        return False, False
+        return False
     bas_str = bas_dt.strftime('%d-%m-%Y')
     bit_str = hedef_gun.strftime('%d-%m-%Y')
-    gerekli = max(1, int(len(BIST_YOKLAMA_HISSELERI) * esik_orani))
-
     cb = _DevreKesici(esik=4)
     dolu = 0
     for hisse in BIST_YOKLAMA_HISSELERI:
         if cb.acik_mi(): break
-        df = fetch_data_for_date_range(hisse, bas_str, bit_str, 1, 8, cb)
+        df = fetch_data_for_date_range(hisse, bas_str, bit_str, 2, 8, cb)
         if df.empty: continue
         kap = pd.to_numeric(df['Kapanis'], errors='coerce')
         gecerli = df[df['Tarih'].notna() & (kap > 0)]
         if not gecerli.empty and (gecerli['Tarih'].dt.date > son_tarih).any():
             dolu += 1
-
-    if cb.toplam_basari > 0:
-        print(f"[KONTROL] Yoklama (İş Yatırım): {dolu}/{len(BIST_YOKLAMA_HISSELERI)} hissede yeni gün verisi var (gereken: {gerekli})", flush=True)
-        return dolu >= gerekli, False
-
-    print("[KONTROL] İş Yatırım erişilemiyor, yoklama Yahoo Finance (.IS) üzerinden yapılıyor...", flush=True)
-    yf_df = get_bist_yfinance_fallback(BIST_YOKLAMA_HISSELERI, bas_dt, hedef_gun)
-    if yf_df.empty:
-        print("[KONTROL] Yahoo Finance (.IS) yoklamasından da yeni gün verisi gelmedi.", flush=True)
-        return False, True
-    yeni_gunler = yf_df[yf_df.index.date > son_tarih]
-    yf_dolu = int((yeni_gunler.notna().any(axis=0)).sum()) if not yeni_gunler.empty else 0
-    print(f"[KONTROL] Yoklama (Yahoo Finance .IS): {yf_dolu}/{len(BIST_YOKLAMA_HISSELERI)} hissede yeni gün verisi var (gereken: {gerekli})", flush=True)
-    return yf_dolu >= gerekli, False
+    gerekli = max(1, int(len(BIST_YOKLAMA_HISSELERI) * esik_orani))
+    print(f"[KONTROL] Yoklama: {dolu}/{len(BIST_YOKLAMA_HISSELERI)} hissede yeni gün verisi var (gereken: {gerekli})", flush=True)
+    return dolu >= gerekli
 
 def hizli_kontrol_motoru():
     baslangic = time.time()
@@ -807,11 +707,10 @@ def hizli_kontrol_motoru():
         son_tarih = datetime.datetime.strptime(last_date_str, "%d.%m.%Y").date()
 
         if son_tarih >= hedef_gun:
-            print(f"[KONTROL] Tabloda {last_date_str} satırı zaten güncel (hedef: {hedef_gun}), yapılacak bir şey yok.", flush=True)
+            print(f"[KONTROL] Tabloda {last_date_str} satırı zaten var, yapılacak bir şey yok.", flush=True)
             return
 
-        var_mi, _ = yeni_bist_verisi_var_mi(son_tarih, hedef_gun)
-        if not var_mi:
+        if not yeni_bist_verisi_var_mi(son_tarih, hedef_gun):
             print(f"[KONTROL] {last_date_str} sonrası için kapanış verisi henüz yayınlanmamış, sonraki yoklamada tekrar bakılacak.", flush=True)
             return
 
@@ -825,7 +724,7 @@ def hizli_kontrol_motoru():
 # ======================================================================
 # BAKIM (EKSİK TAMAMLAMA) MOTORU
 # Son 'taranacak_gun' satırdaki işlem günlerini tarar:
-#   1) Hisse sütunlarındaki boş hücreleri İş Yatırım'dan (erişilemezse Yahoo Finance .IS'den) doldurmaya çalışır.
+#   1) Hisse sütunlarındaki boş hücreleri İş Yatırım'dan doldurmaya çalışır.
 #   2) DOLAR / EURO / GR ALTIN / GR GÜMÜŞ / NASDAQ / S&P 500 sütunlarında boş hücre var mı kontrol eder (raporlar).
 # Sonucu, hangi hücrelerin dolmadığı DAHİL, kayıt sayfasına yazar (web uygulamasında "EKSİK TAMAMLAMA" satırı).
 # ======================================================================
@@ -888,38 +787,21 @@ def bakim_motoru(taranacak_gun=15):
                 eksik_tarihleri.add(t_str)
                 eksik_hucreler.append((t_str, satir_dt, gercek_satir_no, col_idx, hisse_adi))
 
-        yedek_kullanildi = False
-        yf_onbellek = pd.DataFrame()
         isy_cb = _DevreKesici(esik=ISYATIRIM_DEVRE_ESIK)
-        isy_acik = True
         if eksik_hucreler:
             ilk_dt = min(x[1].date() for x in eksik_hucreler)
             son_dt = max(x[1].date() for x in eksik_hucreler)
-            isy_acik = isyatirim_erisilebilir_mi(ilk_dt.strftime('%d-%m-%Y'), son_dt.strftime('%d-%m-%Y'))
-            if not isy_acik:
-                eksik_hisseler_listesi = sorted(set(x[4] for x in eksik_hucreler))
-                yf_onbellek = get_bist_yfinance_fallback(eksik_hisseler_listesi, ilk_dt, son_dt)
-                yedek_kullanildi = True
+            if not isyatirim_erisilebilir_mi(ilk_dt.strftime('%d-%m-%Y'), son_dt.strftime('%d-%m-%Y')):
+                kayit_yaz("BAKIM", "HATA", "-", "-", time.time() - baslangic, "İş Yatırım erişilemiyor (timeout)")
+                return
 
         for t_str, satir_dt, gercek_satir_no, col_idx, hisse_adi in eksik_hucreler:
             yfiyat = ""
-            if isy_acik and not isy_cb.acik_mi():
+            if not isy_cb.acik_mi():
                 tarih_api = satir_dt.strftime('%d-%m-%Y')
                 kurtarma_df = fetch_data_for_date_range(hisse_adi, tarih_api, tarih_api, 3, 10, isy_cb)
                 if not kurtarma_df.empty:
                     yfiyat = format_fiyat(kurtarma_df.iloc[0]['Kapanis'])
-            if yfiyat == "" and (not isy_acik or isy_cb.acik_mi()):
-                if not yedek_kullanildi:
-                    ilk_dt = min(x[1].date() for x in eksik_hucreler)
-                    son_dt = max(x[1].date() for x in eksik_hucreler)
-                    eksik_hisseler_listesi = sorted(set(x[4] for x in eksik_hucreler))
-                    yf_onbellek = get_bist_yfinance_fallback(eksik_hisseler_listesi, ilk_dt, son_dt)
-                    yedek_kullanildi = True
-                if not yf_onbellek.empty and hisse_adi in yf_onbellek.columns:
-                    ts = pd.Timestamp(satir_dt.date())
-                    if ts in yf_onbellek.index:
-                        val = yf_onbellek.at[ts, hisse_adi]
-                        yfiyat = format_fiyat(val)
 
             if yfiyat != "":
                 eksik_guncellemeler.append(gspread.Cell(row=gercek_satir_no, col=col_idx + 1, value=yfiyat))
@@ -977,15 +859,12 @@ def bakim_motoru(taranacak_gun=15):
             durum = "KISMEN"
             tarih_metni = _tarih_ozeti(_tarihleri_sirala(eksik_tarihleri))
             doluluk = f"+{doldurulan} / {eksik_toplam}"
-            ayrinti = f"{doldurulan} hücre tamamlandı ({_ad_ozeti(doldurulan_adlar)}), {kalan} hücre kaynakta bulunamadı"
+            ayrinti = f"{doldurulan} hücre tamamlandı ({_ad_ozeti(doldurulan_adlar)}), {kalan} hücre İş Yatırım'da bulunamadı"
         else:
             durum = "KALAN EKSİK"
             tarih_metni = _tarih_ozeti(_tarihleri_sirala(eksik_tarihleri))
             doluluk = f"{eksik_toplam} eksik"
-            ayrinti = f"{eksik_toplam} hücre kaynakta bulunamadı (işlem görmeyen hisseler olabilir)"
-
-        if yedek_kullanildi:
-            ayrinti = "Yahoo Finance (.IS) yedeği kullanıldı | " + ayrinti
+            ayrinti = f"{eksik_toplam} hücre İş Yatırım'da bulunamadı (işlem görmeyen hisseler olabilir)"
 
         # Kur/altın/endeks sütunlarında boş hücre varsa bu, hisse eksiğinden daha önemlidir; durum buna göre işaretlenir
         if kur_eksik:
